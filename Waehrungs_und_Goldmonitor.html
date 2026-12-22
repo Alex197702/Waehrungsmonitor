@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Währungs- und Goldmonitor</title>
+<style>
+:root{
+  --bg:#f1f5fa;--card:#fff;--text:#1c3048;--muted:#5f7289;--line:#dce5ef;--grid:#e8eef5;
+  --accent:#0967ba;--accent-text:#fff;--th:#eaf2fb;--pos:#137a52;--neg:#b42318;--zero:#304b68;
+  --tip:#ffffff;--shadow:0 2px 10px rgba(18,50,80,.06);
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:var(--text);background:var(--bg)
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--card:#16212e;--text:#e2e9f2;--muted:#93a4b8;--line:#2a3849;--grid:#223042;
+  --accent:#3a8ee0;--th:#1d2a3a;--pos:#4cc38a;--neg:#f0786f;--zero:#a9bccf;--tip:#1d2a3a;--shadow:none
+}}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1180px;margin:auto;padding:22px}
+h1{margin:0 0 4px;font-size:27px}
+h2{font-size:18px;margin:0 0 10px}
+.sub,.hint,footer{color:var(--muted)}
+.sub{margin:0 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0;box-shadow:var(--shadow)}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.field{display:grid;gap:5px;font-weight:600;font-size:13px}
+select,button{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--card);color:var(--text)}
+button{cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-text);border-color:transparent}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#status{font-size:13px;min-height:20px;margin-top:12px;color:var(--muted)}
+#status.error{color:var(--neg)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:16px}
+.tile{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;background:var(--card)}
+.tile[aria-pressed="false"]{opacity:.45;border-left-style:dashed}
+.tile .code{font-weight:700;color:var(--c)}
+.tile .name{font-size:12px;color:var(--muted)}
+.tile .val{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile .unit{font-size:11px;color:var(--muted)}
+.tile .chg{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.chartwrap{position:relative}
+.plot{width:100%;height:360px;display:block;touch-action:pan-y}
+.tip{position:absolute;top:8px;pointer-events:none;background:var(--tip);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.15);min-width:170px;z-index:2}
+.tip b{display:block;margin-bottom:4px}
+.tip div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
+.scroll{overflow:auto;max-height:420px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{background:var(--th);position:sticky;top:0;z-index:1}
+td small{display:block;color:var(--muted);font-size:11px}
+details summary{cursor:pointer;font-weight:600;font-size:18px}
+details[open] summary{margin-bottom:10px}
+.hint{font-size:13px;line-height:1.6;margin:10px 0 0}
+footer{font-size:12px;line-height:1.7;padding:4px 4px 25px}
+footer a{color:var(--accent)}
+@media(max-width:600px){main{padding:10px}.plot{height:280px}section{padding:12px}h1{font-size:23px}}
+@media print{.controls button,#status{display:none}section{break-inside:avoid;box-shadow:none}.scroll{max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Währungs- und Goldmonitor</h1>
+  <p class="sub">EUR oder CHF als Basis · USD · CNY · CHF · EUR · SGD · GEL · Gold (XAU)</p>
+
+  <section aria-label="Einstellungen">
+    <div class="controls">
+      <label class="field">Basiswährung
+        <select id="base"><option value="EUR">EUR (Euro)</option><option value="CHF">CHF (Schweizer Franken)</option></select>
+      </label>
+      <label class="field">Zeitraum
+        <select id="period">
+          <option value="6">6 Monate</option>
+          <option value="ytd">Seit Jahresbeginn</option>
+          <option value="12">12 Monate</option>
+          <option value="24">24 Monate</option>
+          <option value="36" selected>36 Monate</option>
+          <option value="60">5 Jahre</option>
+          <option value="120">10 Jahre</option>
+        </select>
+      </label>
+      <label class="field">Datenpunkte
+        <select id="group"><option value="month">Monatlich (Ø)</option><option value="week">Wöchentlich (Ø)</option><option value="day">Täglich</option></select>
+      </label>
+      <label class="field">Darstellung
+        <select id="mode"><option value="percent">Entwicklung in %</option><option value="rate">Absolute Kurse</option></select>
+      </label>
+      <label class="field">Blickrichtung
+        <select id="dir">
+          <option value="base">1 Basis = … Fremdwährung</option>
+          <option value="price">1 Fremdwährung = … Basis</option>
+        </select>
+      </label>
+      <label class="field">Goldeinheit
+        <select id="unit"><option value="oz">Feinunze</option><option value="g">Gramm</option></select>
+      </label>
+      <button id="refresh" class="primary" type="button">↻ Aktualisieren</button>
+      <button id="csv" type="button" disabled>CSV herunterladen</button>
+    </div>
+    <div id="tiles" class="tiles" aria-label="Währungen ein- und ausblenden"></div>
+    <div id="status" role="status" aria-live="polite">Lade Kurse …</div>
+  </section>
+
+  <section>
+    <h2 id="chartTitle">Währungsverlauf und Goldvergleich</h2>
+    <div class="chartwrap">
+      <canvas id="comparison" class="plot" role="img" aria-label="Währungs- und Goldentwicklung"></canvas>
+      <div id="tip1" class="tip" hidden></div>
+    </div>
+    <p id="explain" class="hint"></p>
+  </section>
+
+  <section>
+    <h2 id="goldTitle">Goldpreis</h2>
+    <div id="goldinfo" class="hint" style="margin:0 0 8px"></div>
+    <div class="chartwrap">
+      <canvas id="goldchart" class="plot" role="img" aria-label="Goldpreis in der Basiswährung"></canvas>
+      <div id="tip2" class="tip" hidden></div>
+    </div>
+    <p class="hint">1 Feinunze = 31,1035 g. Die eigene Skala verhindert, dass der hohe Goldpreis die Währungsgrafik verzerrt.</p>
+  </section>
+
+  <section>
+    <h2>Veränderung im gewählten Zeitraum</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Währung / Gold</th><th>Einheit</th><th>Erster Wert</th><th>Letzter Wert</th><th>Tief</th><th>Hoch</th><th>Veränderung</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <details id="histDetails">
+      <summary>Historische Daten</summary>
+      <div class="scroll"><table>
+        <thead id="histHead"></thead>
+        <tbody id="history"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <noscript><section>Diese Seite benötigt JavaScript.</section></noscript>
+
+  <footer>
+    Datenquelle: <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter API v2</a>
+    (Referenz-Mittelkurse aus Zentralbank- und weiteren offiziellen Quellen; GEL kann aus einer anderen Quelle stammen als die EZB-Währungen).
+    Gold (XAU) wird in derselben Abfrage geladen und hat daher dieselben Stichtage wie die Währungen.
+    Bei monatlicher oder wöchentlicher Gruppierung liefert die API Durchschnittswerte je Periode; die jüngste Periode kann noch unvollständig sein.
+    Referenzkurse, keine verbindlichen Kauf-/Verkaufspreise. Fehlende Kurse werden nicht geschätzt (Lücken bleiben sichtbar).
+    Einstellungen und zuletzt geladene Daten werden lokal im Browser gespeichert und bei fehlender Verbindung angezeigt.
+  </footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Konstanten ---------- */
+const CUR = ['USD', 'CNY', 'CHF', 'EUR', 'SGD', 'GEL'];
+const ALL = [...CUR, 'XAU'];
+const OZ_G = 31.1034768;
+const API = 'https://api.frankfurter.dev/v2/rates';
+const LS_SETTINGS = 'fxgold:settings';
+const LS_CACHE = 'fxgold:cache:';
+const CACHE_TTL = 3 * 3600e3;            // 3 Stunden
+const NAMES = {USD:'US-Dollar', CNY:'Chinesischer Yuan', CHF:'Schweizer Franken', EUR:'Euro',
+               SGD:'Singapur-Dollar', GEL:'Georgischer Lari', XAU:'Gold'};
+const COLORS = {USD:'#2f7fd1', CNY:'#d48a15', CHF:'#d0435f', EUR:'#7d8ba1', SGD:'#17a589', GEL:'#8a63c4', XAU:'#c9a227'};
+
+const $ = id => document.getElementById(id);
+const state = {data: null, active: new Set([...CUR.filter(c => c !== 'EUR'), 'XAU']), ctrl: null};
+
+/* ---------- Formatierung ---------- */
+const nf = (v, d) => Number.isFinite(v)
+  ? v.toLocaleString('de-CH', {minimumFractionDigits: d, maximumFractionDigits: d}) : '–';
+const autoDec = v => { const a = Math.abs(v); return a >= 100 ? 2 : a >= 10 ? 3 : a >= 0.1 ? 4 : 5; };
+const fmtVal = v => nf(v, autoDec(v));
+const fmtPct = v => Number.isFinite(v)
+  ? (v > 0 ? '+' : v < 0 ? '−' : '±') + nf(Math.abs(v), 2) + ' %' : '–';
+const pctChange = (a, b) => a > 0 && Number.isFinite(b) ? 100 * (b / a - 1) : NaN;
+const signClass = v => !Number.isFinite(v) || v === 0 ? '' : v > 0 ? 'pos' : 'neg';
+
+const pad2 = n => String(n).padStart(2, '0');
+const isoLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const shortDate = iso => new Date(parseISO(iso)).toLocaleDateString('de-CH', {timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric'});
+function periodLabel(iso, group) {
+  const d = new Date(parseISO(iso));
+  if (group === 'month') return d.toLocaleDateString('de-CH', {timeZone: 'UTC', month: 'long', year: 'numeric'});
+  return (group === 'week' ? 'Woche ab ' : '') + shortDate(iso);
+}
+
+/* ---------- Einstellungen ---------- */
+const SETTING_IDS = ['base', 'period', 'group', 'mode', 'dir', 'unit'];
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}');
+    for (const id of SETTING_IDS)
+      if (s[id] && [...$(id).options].some(o => o.value === s[id])) $(id).value = s[id];
+    if (Array.isArray(s.active)) state.active = new Set(s.active.filter(c => ALL.includes(c)));
+  } catch { /* Speicher nicht verfügbar */ }
+}
+function saveSettings() {
+  try {
+    const s = {active: [...state.active]};
+    for (const id of SETTING_IDS) s[id] = $(id).value;
+    localStorage.setItem(LS_SETTINGS, JSON.stringify(s));
+  } catch { /* ignorieren */ }
+}
+
+/* ---------- Cache ---------- */
+function readCache(key) {
+  try { const c = JSON.parse(localStorage.getItem(key)); return c && Array.isArray(c.rows) ? c : null; }
+  catch { return null; }
+}
+function writeCache(key, data) {
+  const json = JSON.stringify(data);
+  try { localStorage.setItem(key, json); }
+  catch {
+    try { // Speicher voll: alte Einträge entfernen und erneut versuchen
+      Object.keys(localStorage).filter(k => k.startsWith(LS_CACHE)).forEach(k => localStorage.removeItem(k));
+      localStorage.setItem(key, json);
+    } catch { /* ignorieren */ }
+  }
+}
+
+/* ---------- Daten laden ---------- */
+function dateRange() {
+  const p = $('period').value, now = new Date();
+  let from;
+  if (p === 'ytd') from = new Date(now.getFullYear(), 0, 1);
+  else {
+    from = new Date(now.getFullYear(), now.getMonth() - Number(p), 1);
+    const lastDay = new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate();
+    from.setDate(Math.min(now.getDate(), lastDay));     // kein Überlauf bei 31. usw.
+  }
+  return {from: isoLocal(from), to: isoLocal(now)};
+}
+
+async function fetchRates(base, quotes, from, to, group, signal) {
+  let url = `${API}?from=${from}&to=${to}&base=${base}&quotes=${quotes.join(',')}`;
+  if (group !== 'day') url += `&group=${group}`;
+  const res = await fetch(url, {signal, headers: {Accept: 'application/json'}});
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); if (j && j.message) msg += ' – ' + j.message; } catch { /* */ }
+    const e = new Error(msg); e.status = res.status; throw e;
+  }
+  const json = await res.json();
+  if (!Array.isArray(json)) throw new Error('Unerwartetes Datenformat');
+  return json;
+}
+
+function buildRows(raw, base) {
+  const byDate = new Map();
+  for (const x of raw) {
+    const rate = Number(x && x.rate);
+    if (!(rate > 0) || !ALL.includes(x.quote) || typeof x.date !== 'string') continue;
+    let row = byDate.get(x.date);
+    if (!row) { row = {date: x.date, t: parseISO(x.date)}; byDate.set(x.date, row); }
+    // XAU als Quote = Unzen je Basis → Kehrwert = Preis je Unze in Basis
+    row[x.quote] = x.quote === 'XAU' ? 1 / rate : rate;
+  }
+  const rows = [...byDate.values()].sort((a, b) => a.t - b.t);
+  for (const r of rows) r[base] = 1;
+  return rows;
+}
+
+function setBusy(b) {
+  $('refresh').disabled = b;
+  $('refresh').textContent = b ? 'Lädt …' : '↻ Aktualisieren';
+  $('csv').disabled = b || !state.data;
+}
+function setStatus(text, isError = false) {
+  $('status').textContent = text;
+  $('status').className = isError ? 'error' : '';
+}
+
+async function load(force = false) {
+  const base = $('base').value, group = $('group').value, period = $('period').value;
+  const {from, to} = dateRange();
+  const key = LS_CACHE + [base, period, group].join(':');
+  const cached = readCache(key);
+
+  if (!force && cached && cached.to === to && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    if (state.ctrl) state.ctrl.abort();
+    setBusy(false);
+    return apply(cached, 'cache');
+  }
+
+  if (state.ctrl) state.ctrl.abort();                 // ältere Anfrage verwerfen
+  const ctrl = state.ctrl = new AbortController();
+  setBusy(true);
+  setStatus('Lade Währungen und Gold …');
+  const quotes = ALL.filter(c => c !== base);
+  try {
+    let raw, goldMissing = false;
+    try { raw = await fetchRates(base, quotes, from, to, group, ctrl.signal); }
+    catch (e) {
+      if (e.name === 'AbortError' || !(e.status >= 400 && e.status < 500)) throw e;
+      raw = await fetchRates(base, quotes.filter(c => c !== 'XAU'), from, to, group, ctrl.signal);
+      goldMissing = true;                              // Währungen trotzdem anzeigen
+    }
+    const rows = buildRows(raw, base);
+    if (rows.length < 2) throw new Error('zu wenige Kursdaten für den gewählten Zeitraum');
+    const data = {rows, base, group, from, to, fetchedAt: Date.now(),
+                  goldMissing: goldMissing || !rows.some(r => Number.isFinite(r.XAU))};
+    writeCache(key, data);
+    apply(data, 'net');
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    if (cached) apply(cached, 'stale', e.message);
+    else {
+      state.data = null; render();
+      setStatus('Datenabruf fehlgeschlagen: ' + e.message + '. Bitte Internetverbindung prüfen und erneut versuchen.', true);
+    }
+  } finally {
+    if (state.ctrl === ctrl) { state.ctrl = null; setBusy(false); }
+  }
+}
+
+function apply(data, source, err) {
+  state.data = data;
+  const r = data.rows, last = r.at(-1).date, today = dateRange().to;
+  const open = data.group === 'month' ? last.slice(0, 7) === today.slice(0, 7)
+             : data.group === 'week' ? (parseISO(today) - parseISO(last)) / 864e5 < 7 : false;
+  let s = `${r.length} Zeitpunkte · ${periodLabel(r[0].date, data.group)} bis ${periodLabel(last, data.group)}`
+        + ` · abgerufen ${new Date(data.fetchedAt).toLocaleString('de-CH', {dateStyle: 'short', timeStyle: 'short'})}`;
+  if (source === 'cache') s += ' (Zwischenspeicher)';
+  if (open) s += ' · letzte Periode noch nicht abgeschlossen';
+  if (data.goldMissing) s += ' · Goldkurse nicht verfügbar';
+  if (source === 'stale') s = `Aktualisierung fehlgeschlagen (${err}) – angezeigt werden gespeicherte Daten. ` + s;
+  setStatus(s, source === 'stale');
+  $('csv').disabled = false;
+  render();
+}
+
+/* ---------- Werte je Ansicht ---------- */
+const dirMode = () => $('dir').value;              // 'base' | 'price'
+const goldDiv = () => $('unit').value === 'g' ? OZ_G : 1;
+const goldUnit = () => $('unit').value === 'g' ? 'g' : 'oz';
+function val(row, c) {
+  const v = row[c];
+  if (!Number.isFinite(v)) return NaN;
+  if (c === 'XAU') return v / goldDiv();
+  return dirMode() === 'base' ? v : 1 / v;
+}
+function unitLabel(c, base) {
+  if (c === 'XAU') return `${base} je ${goldUnit()}`;
+  return dirMode() === 'base' ? `${c} je 1 ${base}` : `${base} je 1 ${c}`;
+}
+function seriesStats(rows, c) {
+  let first = null, last = null, min = null, max = null;
+  rows.forEach((r, i) => {
+    const v = val(r, c);
+    if (!Number.isFinite(v)) return;
+    const p = {i, v};
+    if (!first) first = p;
+    last = p;
+    if (!min || v < min.v) min = p;
+    if (!max || v > max.v) max = p;
+  });
+  return first ? {first, last, min, max, chg: pctChange(first.v, last.v)} : null;
+}
+
+/* ---------- Diagramm ---------- */
+function niceTicks(min, max, count) {
+  const raw = (max - min) / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw * 0.999);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  let dec = 0; while (dec < 8 && Math.abs(Math.round(step * 10 ** dec) - step * 10 ** dec) > 1e-6) dec++;
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Number(v.toFixed(10)));
+  return {lo, hi, ticks, dec};
+}
+
+function makeChart(canvas, tip) {
+  const ch = {cfg: null, hover: -1, geo: null};
+
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const css = getComputedStyle(document.documentElement), cv = n => css.getPropertyValue(n).trim();
+    g.font = '12px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+
+    const cfg = ch.cfg;
+    let min = Infinity, max = -Infinity;
+    if (cfg) for (const s of cfg.series) for (const v of s.values)
+      if (Number.isFinite(v)) { if (v < min) min = v; if (v > max) max = v; }
+    if (!cfg || !cfg.rows.length || min === Infinity) {
+      ch.geo = null; tip.hidden = true;
+      g.fillStyle = cv('--muted'); g.font = '14px system-ui, sans-serif';
+      g.fillText(cfg && cfg.empty ? cfg.empty : 'Keine Daten oder nichts ausgewählt', 24, 40);
+      return;
+    }
+    if (cfg.percent) { min = Math.min(min, 0); max = Math.max(max, 0); }
+    if (max - min < 1e-12) { const d = Math.abs(max) * 0.01 || 1; min -= d; max += d; }
+    const pad = (max - min) * 0.05;
+    const nt = niceTicks(min - pad, max + pad, h < 300 ? 4 : 5);
+    const labels = nt.ticks.map(v => cfg.axisFmt(v, nt.dec));
+    const L = Math.ceil(Math.max(...labels.map(s => g.measureText(s).width))) + 14, R = 14, T = 12, B = 28;
+    const W = w - L - R, H = h - T - B;
+    const rows = cfg.rows, t0 = rows[0].t, t1 = rows.at(-1).t;
+    const X = t => L + (t1 === t0 ? W / 2 : (t - t0) / (t1 - t0) * W);
+    const Y = v => T + H - (v - nt.lo) / (nt.hi - nt.lo) * H;
+
+    // Gitter + Y-Achse
+    g.lineWidth = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
+    nt.ticks.forEach((v, j) => {
+      const y = Math.round(Y(v)) + 0.5;
+      g.strokeStyle = cv('--grid'); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+      g.fillStyle = cv('--muted'); g.fillText(labels[j], L - 8, y);
+    });
+    // X-Achse (zeitproportional)
+    const spanDays = (t1 - t0) / 864e5, n = Math.max(2, Math.min(7, Math.floor(W / 95)));
+    g.textBaseline = 'alphabetic';
+    for (let j = 0; j <= n; j++) {
+      const t = t0 + (t1 - t0) * j / n, d = new Date(t);
+      const lab = spanDays > 400
+        ? d.toLocaleDateString('de-CH', {timeZone: 'UTC', month: 'short', year: '2-digit'})
+        : d.toLocaleDateString('de-CH', {timeZone: 'UTC', day: 'numeric', month: 'short'});
+      g.textAlign = j === 0 ? 'left' : j === n ? 'right' : 'center';
+      g.fillStyle = cv('--muted'); g.fillText(lab, X(t), h - 9);
+    }
+    // Nulllinie
+    if (cfg.percent) {
+      const y = Math.round(Y(0)) + 0.5;
+      g.strokeStyle = cv('--zero'); g.lineWidth = 1.4; g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.setLineDash([]);
+    }
+    // Linien (Lücken werden nicht überbrückt)
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const s of cfg.series) {
+      const segs = []; let cur = null;
+      rows.forEach((r, i) => {
+        const v = s.values[i];
+        if (!Number.isFinite(v)) { cur = null; return; }
+        if (!cur) segs.push(cur = []);
+        cur.push([X(r.t), Y(v)]);
+      });
+      if (cfg.fill) for (const sg of segs) {
+        const grad = g.createLinearGradient(0, T, 0, T + H);
+        grad.addColorStop(0, s.color + '40'); grad.addColorStop(1, s.color + '00');
+        g.fillStyle = grad; g.beginPath(); g.moveTo(sg[0][0], T + H);
+        sg.forEach(p => g.lineTo(p[0], p[1])); g.lineTo(sg.at(-1)[0], T + H); g.closePath(); g.fill();
+      }
+      g.strokeStyle = s.color; g.lineWidth = s.key === 'XAU' ? 2.8 : 2.2;
+      for (const sg of segs) {
+        g.beginPath(); sg.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke();
+        if (sg.length === 1) { g.fillStyle = s.color; g.beginPath(); g.arc(sg[0][0], sg[0][1], 2.5, 0, 7); g.fill(); }
+      }
+      const lp = segs.length && segs.at(-1).at(-1);
+      if (lp) { g.fillStyle = s.color; g.beginPath(); g.arc(lp[0], lp[1], 3.5, 0, 7); g.fill(); }
+    }
+    // Fadenkreuz
+    if (ch.hover >= 0 && ch.hover < rows.length) {
+      const x = Math.round(X(rows[ch.hover].t)) + 0.5;
+      g.strokeStyle = cv('--muted'); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + H); g.stroke();
+      for (const s of cfg.series) {
+        const v = s.values[ch.hover];
+        if (!Number.isFinite(v)) continue;
+        g.fillStyle = cv('--card'); g.strokeStyle = s.color; g.lineWidth = 2;
+        g.beginPath(); g.arc(x, Y(v), 4.5, 0, 7); g.fill(); g.stroke();
+      }
+    }
+    ch.geo = {xs: rows.map(r => X(r.t)), L, R: w - R};
+  }
+
+  function showTip(px) {
+    const cfg = ch.cfg, i = ch.hover;
+    if (!cfg || i < 0) { tip.hidden = true; return; }
+    tip.replaceChildren();
+    const head = document.createElement('b');
+    head.textContent = periodLabel(cfg.rows[i].date, cfg.group);
+    tip.append(head);
+    const items = cfg.series.map(s => ({s, v: s.values[i]})).sort((a, b) => (Number.isFinite(b.v) ? b.v : -Infinity) - (Number.isFinite(a.v) ? a.v : -Infinity));
+    for (const {s, v} of items) {
+      const line = document.createElement('div'), left = document.createElement('span'), right = document.createElement('span');
+      const dot = document.createElement('i'); dot.style.setProperty('--c', s.color);
+      left.append(dot, document.createTextNode(s.label));
+      right.textContent = cfg.tipFmt(s, i);
+      line.append(left, right); tip.append(line);
+    }
+    tip.hidden = false;
+    const wrapW = canvas.clientWidth, tw = tip.offsetWidth;
+    tip.style.left = (px + 16 + tw > wrapW ? Math.max(0, px - 16 - tw) : px + 16) + 'px';
+  }
+
+  function onMove(e) {
+    if (!ch.geo) return;
+    const px = e.clientX - canvas.getBoundingClientRect().left;
+    if (px < ch.geo.L - 10 || px > ch.geo.R + 10) return onLeave();
+    let best = 0, bd = Infinity;
+    ch.geo.xs.forEach((x, i) => { const d = Math.abs(x - px); if (d < bd) { bd = d; best = i; } });
+    if (best !== ch.hover) { ch.hover = best; draw(); }
+    showTip(px);
+  }
+  function onLeave() { if (ch.hover !== -1) { ch.hover = -1; draw(); } tip.hidden = true; }
+
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onMove);
+  canvas.addEventListener('pointerleave', onLeave);
+
+  return {
+    set(cfg) { ch.cfg = cfg; ch.hover = -1; tip.hidden = true; draw(); },
+    redraw: draw
+  };
+}
+
+const chartMain = makeChart($('comparison'), $('tip1'));
+const chartGold = makeChart($('goldchart'), $('tip2'));
+
+/* ---------- Rendering ---------- */
+function cell(tr, text, cls, small) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  if (cls) td.className = cls;
+  if (small) { const s = document.createElement('small'); s.textContent = small; td.append(s); }
+  tr.append(td);
+}
+
+function render() {
+  const base = $('base').value, percent = $('mode').value === 'percent', price = dirMode() === 'price';
+  const data = state.data && state.data.base === base ? state.data : null;
+  const rows = data ? data.rows : [];
+  const group = data ? data.group : $('group').value;
+  const visible = ALL.filter(c => c !== base);
+  const stats = Object.fromEntries(visible.map(c => [c, seriesStats(rows, c)]));
+
+  // Kacheln (zugleich Legende und Schalter)
+  const tiles = $('tiles'); tiles.replaceChildren();
+  for (const c of visible) {
+    const st = stats[c], b = document.createElement('button');
+    b.type = 'button'; b.className = 'tile';
+    b.style.setProperty('--c', COLORS[c]);
+    b.setAttribute('aria-pressed', String(state.active.has(c)));
+    b.title = (state.active.has(c) ? 'Ausblenden: ' : 'Einblenden: ') + NAMES[c];
+    const parts = [
+      ['code', c === 'XAU' ? 'Gold (XAU)' : c], ['name', NAMES[c]],
+      ['val', st ? fmtVal(st.last.v) : '–'], ['unit', unitLabel(c, base)],
+      ['chg ' + signClass(st && st.chg), st ? fmtPct(st.chg) : '–']
+    ];
+    for (const [cls, txt] of parts) { const s = document.createElement('span'); s.className = cls; s.textContent = txt; b.append(s); }
+    b.addEventListener('click', () => {
+      state.active.has(c) ? state.active.delete(c) : state.active.add(c);
+      saveSettings(); render();
+    });
+    tiles.append(b);
+  }
+
+  // Erklärung
+  const goldTxt = `Gold: positiv = Gold wurde in ${base} teurer.`;
+  $('explain').textContent = percent
+    ? (price
+        ? `0 % = Ausgangswert. Positiv = die Fremdwährung bzw. Gold wurde in ${base} teurer. In dieser Blickrichtung sind Währungen und Gold direkt vergleichbar.`
+        : `0 % = Ausgangswert. Währungen: positiv = 1 ${base} kauft mehr Fremdwährung (${base} stärker). ${goldTxt}`)
+    : (price ? `Absolute Kurse: ${base} je 1 Einheit der Fremdwährung.` : `Absolute Kurse: Fremdwährung je 1 ${base}.`)
+      + ' Wegen unterschiedlicher Grössenordnungen nur bedingt vergleichbar. Gold erscheint in dieser Ansicht nur in der separaten Goldgrafik.';
+  $('chartTitle').textContent = percent ? 'Entwicklung in % – Währungen und Gold' : 'Wechselkurse';
+
+  // Hauptdiagramm
+  const keys = visible.filter(c => state.active.has(c) && (percent || c !== 'XAU'));
+  const series = keys.map(c => {
+    const st = stats[c], vals = rows.map(r => val(r, c));
+    return {key: c, label: c === 'XAU' ? 'Gold' : c, color: COLORS[c], raw: vals,
+            values: percent ? vals.map(v => st ? pctChange(st.first.v, v) : NaN) : vals};
+  });
+  chartMain.set({
+    rows, group, percent, series,
+    empty: !data ? 'Keine Daten geladen' : 'Bitte mindestens eine Währung auswählen',
+    axisFmt: (v, dec) => percent ? nf(v, dec) + ' %' : nf(v, dec),
+    tipFmt: (s, i) => percent ? `${fmtPct(s.values[i])} · ${fmtVal(s.raw[i])}` : fmtVal(s.values[i])
+  });
+  $('comparison').setAttribute('aria-label', (percent ? 'Prozentuale Entwicklung: ' : 'Wechselkurse: ')
+    + keys.map(c => `${c} ${stats[c] ? fmtPct(stats[c].chg) : 'keine Daten'}`).join(', '));
+
+  // Golddiagramm
+  const gs = stats.XAU;
+  $('goldTitle').textContent = `Goldpreis je ${$('unit').value === 'g' ? 'Gramm' : 'Feinunze'} in ${base}`;
+  chartGold.set({
+    rows, group, percent: false, fill: true,
+    series: gs ? [{key: 'XAU', label: 'Gold', color: COLORS.XAU, values: rows.map(r => val(r, 'XAU'))}] : [],
+    empty: data ? 'Keine Goldkurse verfügbar' : 'Keine Daten geladen',
+    axisFmt: (v, dec) => nf(v, Math.min(dec, 2)),
+    tipFmt: (s, i) => `${fmtVal(s.values[i])} ${base}`
+  });
+  $('goldinfo').textContent = gs
+    ? `Erster: ${fmtVal(gs.first.v)} ${base} · Letzter: ${fmtVal(gs.last.v)} ${base} · Tief: ${fmtVal(gs.min.v)} (${shortDate(rows[gs.min.i].date)}) · Hoch: ${fmtVal(gs.max.v)} (${shortDate(rows[gs.max.i].date)}) · Veränderung: ${fmtPct(gs.chg)}`
+    : (data ? 'Keine Goldkurse verfügbar.' : '');
+
+  // Zusammenfassung
+  const sum = $('summary'); sum.replaceChildren();
+  for (const c of visible) {
+    const st = stats[c], tr = document.createElement('tr');
+    cell(tr, `${NAMES[c]} (${c})`);
+    cell(tr, unitLabel(c, base));
+    if (!st) { for (let k = 0; k < 5; k++) cell(tr, '–'); sum.append(tr); continue; }
+    cell(tr, fmtVal(st.first.v), '', shortDate(rows[st.first.i].date));
+    cell(tr, fmtVal(st.last.v), '', shortDate(rows[st.last.i].date));
+    cell(tr, fmtVal(st.min.v), '', shortDate(rows[st.min.i].date));
+    cell(tr, fmtVal(st.max.v), '', shortDate(rows[st.max.i].date));
+    cell(tr, fmtPct(st.chg), signClass(st.chg));
+    sum.append(tr);
+  }
+
+  renderHistory();
+  saveSettings();
+}
+
+function renderHistory() {
+  const det = $('histDetails'), body = $('history'), head = $('histHead');
+  if (!det.open) { body.replaceChildren(); head.replaceChildren(); return; }   // erst beim Aufklappen rendern
+  const base = $('base').value, data = state.data && state.data.base === base ? state.data : null;
+  const cols = ALL.filter(c => c !== base);
+  const htr = document.createElement('tr');
+  for (const t of ['Datum', ...cols.map(c => c === 'XAU' ? `Gold (${base}/${goldUnit()})` : (dirMode() === 'base' ? `${c} je ${base}` : `${base} je ${c}`))]) {
+    const th = document.createElement('th'); th.textContent = t; htr.append(th);
+  }
+  head.replaceChildren(htr);
+  const frag = document.createDocumentFragment();
+  if (data) for (let i = data.rows.length - 1; i >= 0; i--) {
+    const r = data.rows[i], tr = document.createElement('tr');
+    cell(tr, periodLabel(r.date, data.group));
+    for (const c of cols) cell(tr, fmtVal(val(r, c)));
+    frag.append(tr);
+  }
+  body.replaceChildren(frag);
+}
+
+/* ---------- CSV ---------- */
+function exportCsv() {
+  const data = state.data;
+  if (!data) return;
+  const base = data.base, cols = ALL.filter(c => c !== base);
+  const header = ['Datum', ...cols.map(c => c === 'XAU' ? `Gold ${base} je ${goldUnit()}` : unitLabel(c, base))];
+  const num = v => Number.isFinite(v) ? String(Number(v.toPrecision(8))) : '';
+  const lines = [header.join(';'), ...data.rows.map(r => [r.date, ...cols.map(c => num(val(r, c)))].join(';'))];
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = `Waehrungen_Gold_${base}_${data.from}_bis_${data.to}.csv`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------- Ereignisse ---------- */
+loadSettings();
+for (const id of ['base', 'period', 'group']) $(id).addEventListener('change', () => { saveSettings(); load(); });
+for (const id of ['mode', 'dir', 'unit']) $(id).addEventListener('change', render);
+$('refresh').addEventListener('click', () => load(true));
+$('csv').addEventListener('click', exportCsv);
+$('histDetails').addEventListener('toggle', renderHistory);
+
+let raf = 0;
+const redrawCharts = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { chartMain.redraw(); chartGold.redraw(); }); };
+if ('ResizeObserver' in window) new ResizeObserver(redrawCharts).observe($('comparison'));
+else window.addEventListener('resize', redrawCharts);
+const mq = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
+if (mq && mq.addEventListener) mq.addEventListener('change', redrawCharts);
+
+render();
+load();
+})();
+</script>
+</body>
+</html>
